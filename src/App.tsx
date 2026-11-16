@@ -10,46 +10,53 @@ import heroCutout from './assets/photos/hero-cutout.webp'
 import night from './assets/photos/night.webp'
 import palmFront from './assets/photos/palm-front.webp'
 import palmSide from './assets/photos/palm-side.webp'
-import orangePortalSite from './assets/photos/orange-portal-site.webp'
 import picklebookSchedule from './assets/photos/picklebook-app-schedule.webp'
 import picklebookSite from './assets/photos/picklebook-site.webp'
 import posibliSite from './assets/photos/posibli-site.webp'
 import synapsegoHome from './assets/photos/synapsego-app-home.webp'
 import synapsegoSite from './assets/photos/synapsego-site.webp'
-import vistaySite from './assets/photos/vistay-site.webp'
-import yuaskmeSite from './assets/photos/yuaskme-site.webp'
 import turtleneck from './assets/photos/turtleneck.webp'
+import vistaySite from './assets/photos/vistay-site.webp'
 import walkway from './assets/photos/walkway.webp'
-import { achievements, families, focus, interview, person, systemCount, tools } from './content'
+import yuaskmeSite from './assets/photos/yuaskme-site.webp'
+import {
+  approach,
+  areas,
+  curiosity,
+  ecosystem,
+  exploring,
+  families,
+  featured,
+  person,
+  shipped,
+  systemCount,
+  tools,
+} from './content'
 import type { System } from './content'
 
 const allSystems = families.flatMap((f) => f.systems)
 const byId = (id: string) => allSystems.find((s) => s.id === id)!
-// Screenshots of each product's website, shown on the tiles that cross "What I do".
-const tiles = [
-  { system: byId('posibli'), shot: posibliSite },
-  { system: byId('orange-portal'), shot: orangePortalSite },
-  { system: byId('yuaskme'), shot: yuaskmeSite },
-  { system: byId('vistay'), shot: vistaySite },
-  { system: byId('picklebook'), shot: picklebookSite },
-  { system: byId('synapsego'), shot: synapsegoSite },
-]
-// Each case study shows the product's website, with a phone screen from the app where there is one.
-const featured = [
-  { system: byId('posibli'), shot: posibliSite },
-  { system: byId('picklebook'), shot: picklebookSite, phone: picklebookSchedule },
-  { system: byId('synapsego'), shot: synapsegoSite, phone: synapsegoHome },
-]
-const shipped = [achievements[1], achievements[2], achievements[3]]
-// The strip of photos in About, and the ones scattered around "Let's build something together".
+
+// Each case study shows the product's real website, with a phone screen from the app where there is one.
+const shots: Record<string, { site: string; phone?: string; phoneHeight?: number }> = {
+  posibli: { site: posibliSite },
+  vistay: { site: vistaySite },
+  yuaskme: { site: yuaskmeSite },
+  picklebook: { site: picklebookSite, phone: picklebookSchedule, phoneHeight: 1066 },
+  synapsego: { site: synapsegoSite, phone: synapsegoHome, phoneHeight: 1091 },
+}
+
+// The strip of photos in About, and the ones around the contact section.
 const strip = [forestWalk, palmSide, bench, denimSide, forestRoad, turtleneck, walkway, palmFront]
-const scattered = [walkway, palmSide, bench, forestWalk, denimSide]
+const scattered = [walkway, palmSide, bench, forestWalk]
 
 const nav = [
-  { href: '#work', label: 'Work' },
-  { href: '#about', label: 'About' },
-  { href: '#archive', label: 'Systems' },
+  { href: '#work', label: 'Work', match: ['work', 'shipped'] },
+  { href: '#about', label: 'About', match: ['about'] },
+  { href: '#archive', label: 'Systems', match: ['archive'] },
 ]
+
+const external = { target: '_blank', rel: 'noopener noreferrer' }
 
 // Oversized words, one span per letter so each can rise and sink on its own.
 function Word({ text, delay = 0 }: { text: string; delay?: number }) {
@@ -73,13 +80,17 @@ function Arrow() {
 }
 
 export default function App() {
-  const [copied, setCopied] = useState(false)
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [section, setSection] = useState('')
+  const [system, setSystem] = useState('')
 
-  // The big words sink back into their lines as their section scrolls away.
+  // The big words sink back into their lines as their block scrolls away.
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const blocks = Array.from(document.querySelectorAll<HTMLElement>('[data-sink]'))
+    let frame = 0
     const update = () => {
+      frame = 0
       const vh = window.innerHeight
       for (const b of blocks) {
         const r = b.getBoundingClientRect()
@@ -87,39 +98,85 @@ export default function App() {
         b.style.setProperty('--sink', String(Math.round(past * 1000) / 10))
       }
     }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
     update()
-    window.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
     return () => {
-      window.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
     }
   }, [])
 
-  // A link to a system opens its details before the browser scrolls to it.
+  // Which section, and which system in the archive, is crossing the middle of the screen.
   useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element).closest('a[href^="#"]')
-      const el = a && document.getElementById(a.getAttribute('href')!.slice(1))
+    const watch = (selector: string, set: (id: string) => void) => {
+      const io = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) if (e.isIntersecting) set(e.target.id)
+        },
+        { rootMargin: '-45% 0px -55% 0px' },
+      )
+      document.querySelectorAll(selector).forEach((el) => io.observe(el))
+      return io
+    }
+    const a = watch('main > section, main > header, body footer', setSection)
+    const b = watch('.system', setSystem)
+    return () => {
+      a.disconnect()
+      b.disconnect()
+    }
+  }, [])
+
+  // A link to a system opens its details before the browser scrolls to it, including on page load.
+  useEffect(() => {
+    const open = (id: string) => {
+      const el = id ? document.getElementById(id) : null
       if (el instanceof HTMLDetailsElement) el.open = true
     }
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element).closest('a[href^="#"]')
+      if (a) open(a.getAttribute('href')!.slice(1))
+    }
+    const id = decodeURIComponent(window.location.hash.slice(1))
+    if (id) {
+      open(id)
+      // Fonts and the opening panel change the page height for a moment after load, so land on
+      // the system once they have settled, and again when the panel has finished opening.
+      const land = () => document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
+      const loaded = new Promise((done) =>
+        document.readyState === 'complete' ? done(null) : window.addEventListener('load', done, { once: true }),
+      )
+      Promise.all([document.fonts.ready, loaded]).then(() => {
+        land()
+        setTimeout(land, 550)
+      })
+    }
+    const onHash = () => open(decodeURIComponent(window.location.hash.slice(1)))
     document.addEventListener('click', onClick)
-    return () => document.removeEventListener('click', onClick)
+    window.addEventListener('hashchange', onHash)
+    return () => {
+      document.removeEventListener('click', onClick)
+      window.removeEventListener('hashchange', onHash)
+    }
   }, [])
 
   const copyEmail = async () => {
     try {
       await navigator.clipboard.writeText(person.email)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      setCopy('copied')
     } catch {
-      window.location.href = `mailto:${person.email}`
+      setCopy('failed')
     }
+    setTimeout(() => setCopy('idle'), 3000)
   }
 
   return (
     <>
-      <a className="skip" href="#what">
+      <a className="skip" href="#main">
         Skip to content
       </a>
 
@@ -127,18 +184,20 @@ export default function App() {
         <ul>
           {nav.map((n) => (
             <li key={n.href}>
-              <a href={n.href}>{n.label}</a>
+              <a href={n.href} aria-current={n.match.includes(section) ? 'true' : undefined}>
+                {n.label}
+              </a>
             </li>
           ))}
         </ul>
-        <a className="talk" href="#contact">
+        <a className="talk" href="#contact" aria-current={section === 'contact' ? 'true' : undefined}>
           <img src={avatar} alt="" width="28" height="28" />
           Let’s talk
         </a>
       </nav>
 
-      <main>
-        {/* Hero ------------------------------------------------------------ */}
+      <main id="main">
+        {/* Hero */}
         <header className="hero" id="top" data-sink>
           <img
             className="hero-photo"
@@ -146,19 +205,17 @@ export default function App() {
             alt="Eleandre Sales in a black suit and round sunglasses, adjusting his tie"
             width="1080"
             height="1935"
+            fetchPriority="high"
           />
-          <div className="hero-shade" aria-hidden="true" />
 
           <a href="#top" className="logo" aria-label={`${person.name}, back to top`}>
             <span>{person.first}</span>
             <span>{person.last}</span>
           </a>
-          <a className="hero-mail" href={`mailto:${person.email}`}>
-            {person.email}
-          </a>
+          <p className="hero-place">{person.location}</p>
 
           <h1 className="sr-only">
-            {person.name}: software and business systems. {person.intro}
+            {person.name}, software developer. {person.intro}
           </h1>
           <div className="hero-words" aria-hidden="true">
             <span className="line line-1">
@@ -172,204 +229,214 @@ export default function App() {
             </span>
             <span className="line line-3">
               <Word text="Systems" delay={320} />
-            </span>
-            <span className="line line-arrow">
-              <span className="ch" style={{ '--i': 0, '--d': '700ms' } as CSSProperties}>
+              <span className="ch hero-arrow" style={{ '--i': 7, '--d': '700ms' } as CSSProperties}>
                 <Arrow />
               </span>
             </span>
           </div>
 
-          <p className="hero-intro">{person.intro}</p>
-          <a className="stat stat-1" href="#what">
-            {systemCount} connected systems
-          </a>
-          <a className="stat stat-2" href="#inventonet">
-            12-step procure-to-pay
-          </a>
-          <p className="hero-foot">
-            <span>{person.location}</span>
-            <span>Scroll</span>
-          </p>
-        </header>
-
-        {/* What I do -------------------------------------------------------- */}
-        <section className="what" id="what" aria-labelledby="what-title">
-          <div className="what-pin">
-            <p className="tag">[ What I do ]</p>
-            <div className="what-copy">
-              <h2 id="what-title" className="big">
-                {person.statement}
-              </h2>
-              <p className="what-scope">{person.scope}</p>
+          <div className="hero-bottom">
+            <p className="hero-intro">
+              I’m {person.first}, a software developer in the Philippines. {person.intro}
+            </p>
+            <div className="actions">
+              <a className="btn" href={`mailto:${person.email}`}>
+                Email me
+              </a>
+              <a className="link" href="#work">
+                See selected work
+              </a>
             </div>
           </div>
-          <ul className="tiles" aria-label="Some of the systems">
-            {tiles.map(({ system: s, shot }, i) => (
-              <li key={s.id} className={`tile tile-${i + 1}`}>
-                <a href={`#${s.id}`}>
-                  <img src={shot} alt={`The ${s.name} website`} loading="lazy" />
-                  <span className="tile-label">
-                    <strong>{s.name}</strong>
-                    <span>{s.kind}</span>
-                  </span>
+        </header>
+
+        {/* What I do: how the systems fit together */}
+        <section className="what" id="what" aria-labelledby="what-title">
+          <h2 id="what-title" className="big what-title">
+            {person.statement}
+          </h2>
+          <p className="what-scope">
+            {person.scope} One point of sale grew into {systemCount} connected systems.
+          </p>
+          <div className="eco">
+            {ecosystem.map((e) => (
+              <div key={e.title}>
+                <h3>{e.title}</h3>
+                <p>
+                  {e.body.map((part, i) =>
+                    typeof part === 'string' ? (
+                      part
+                    ) : (
+                      <a key={i} href={`#${part[1]}`}>
+                        {part[0]}
+                      </a>
+                    ),
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Selected work */}
+        <section className="featured" id="work" aria-labelledby="work-title">
+          <header className="featured-head" data-sink>
+            <h2 id="work-title" className="giant">
+              <span className="sr-only">Selected work</span>
+              <span className="line" aria-hidden="true">
+                <Word text="Selected" />
+              </span>
+              <span className="line line-indent" aria-hidden="true">
+                <Word text="work" delay={150} />
+              </span>
+            </h2>
+          </header>
+
+          {featured.map((f) => {
+            const s = byId(f.id)
+            const shot = shots[f.id]
+            return (
+              <article key={f.id} className="case" id={`case-${f.id}`} aria-labelledby={`case-${f.id}-title`}>
+                <a className="case-visual" href={`#${s.id}`} tabIndex={-1} aria-hidden="true">
+                  <img
+                    className="case-shot"
+                    src={shot.site}
+                    alt=""
+                    width="1440"
+                    height="900"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  {shot.phone && (
+                    <img
+                      className="case-phone"
+                      src={shot.phone}
+                      alt=""
+                      width="528"
+                      height={shot.phoneHeight}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
+                </a>
+                <div className="case-copy">
+                  <p className="case-kind">{s.kind}</p>
+                  <h3 id={`case-${f.id}-title`}>{s.name}</h3>
+                  <p className="case-summary">{s.summary}</p>
+                  <ul className="case-caps">
+                    {f.capabilities.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                  <p className="case-role">{f.role}</p>
+                  <p className="case-tech">Built with {s.tech.slice(0, 6).join(', ')}</p>
+                  <a className="link" href={`#${s.id}`}>
+                    Full breakdown of {s.name}
+                  </a>
+                  {f.link && <p className="case-next">{f.link}</p>}
+                </div>
+              </article>
+            )
+          })}
+        </section>
+
+        {/* Shipped */}
+        <section className="shipped" id="shipped" aria-labelledby="shipped-title">
+          <header data-sink>
+            <h2 id="shipped-title" className="giant">
+              <span className="sr-only">Shipped and running</span>
+              <span className="line" aria-hidden="true">
+                <Word text="Shipped" />
+              </span>
+              <span className="line line-indent" aria-hidden="true">
+                <Word text="and" delay={150} />
+              </span>
+              <span className="line" aria-hidden="true">
+                <Word text="running" delay={300} />
+              </span>
+            </h2>
+          </header>
+          <ul className="proofs">
+            {shipped.map((a) => (
+              <li key={a.title} className="proof">
+                <h3>{a.title}</h3>
+                <p className="proof-need">{a.need}</p>
+                <p className="proof-built">{a.built}</p>
+                <p className="proof-detail">{a.detail}</p>
+                <a className="link" href={`#${a.link}`}>
+                  {byId(a.link).name} in detail
                 </a>
               </li>
             ))}
           </ul>
-        </section>
-
-        {/* Featured --------------------------------------------------------- */}
-        <section className="featured" id="work" aria-labelledby="work-title">
-          <header className="featured-head" data-sink>
-            <h2 id="work-title" className="giant">
-              <span className="line">
-                <Word text="Featured." />
-              </span>
-            </h2>
-            <p className="tag">[ Case studies ]</p>
-          </header>
-
-          {featured.map(({ system: s, shot, phone }, i) => (
-            <article key={s.id} className="case" id={`case-${s.id}`}>
-              <a className="case-visual" href={`#${s.id}`} aria-label={`${s.name}, full details`}>
-                <img className="case-shot" src={shot} alt={`The ${s.name} website`} loading="lazy" />
-                {phone && <img className="case-phone" src={phone} alt={`The ${s.name} app`} loading="lazy" />}
-              </a>
-              <div className="case-copy">
-                <p className="case-num">{i + 1}</p>
-                <h3>{s.summary}</h3>
-                <p className="case-tags">
-                  {[s.kind, ...s.tech.filter((t) => !s.kind.includes(t)).slice(0, 2)].join(', ')}
-                </p>
-              </div>
-              <a className="case-next" href={i < featured.length - 1 ? `#case-${featured[i + 1].system.id}` : '#shipped'}>
-                {i < featured.length - 1 ? 'Next project' : 'What I’ve shipped'}
-              </a>
-            </article>
-          ))}
-        </section>
-
-        {/* Shipped ---------------------------------------------------------- */}
-        <section className="shipped" id="shipped" aria-labelledby="shipped-title">
-          <div className="shipped-pin" data-sink>
-            <p className="tag">[ What I’ve shipped ]</p>
-            <h2 id="shipped-title" className="giant giant-center">
-              <span className="line">
-                <Word text="Shipped" />
-              </span>
-              <span className="line">
-                <Word text="and" delay={150} />
-              </span>
-              <span className="line">
-                <Word text="running" delay={300} />
-              </span>
-            </h2>
+          <div className="exploring">
+            <h3>Still exploring, not shipped</h3>
+            <ul>
+              {exploring.map((x) => (
+                <li key={x.text}>
+                  <a href={`#${x.link}`}>{x.text}</a>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ol className="proofs">
-            {shipped.map((a, i) => (
-              <li key={a.title} className="proof">
-                <p className="proof-num">{i + 1}</p>
-                <p className="proof-quote">{a.body}</p>
-                <p className="proof-name">{a.title}</p>
-              </li>
-            ))}
-          </ol>
         </section>
 
-        {/* About ------------------------------------------------------------ */}
+        {/* About */}
         <section className="about" id="about" aria-labelledby="about-title">
           <h2 id="about-title" className="big about-lead">
             {person.about}
           </h2>
 
           <div className="about-row about-start">
-            <p className="tag">[ How I work ]</p>
             <img
               src={denimFront}
               alt="Eleandre Sales in a denim jacket and round sunglasses"
               width="900"
               height="1350"
               loading="lazy"
+              decoding="async"
             />
-            <p className="body">{interview[1].a}</p>
+            <div className="about-text">
+              <p className="body">{approach}</p>
+              <p className="body">{curiosity}</p>
+            </div>
           </div>
 
-          <div className="about-row about-me">
-            <div>
-              <p className="tag">[ About me ]</p>
-              <p className="body">{interview[2].a}</p>
-            </div>
-            <div className="marquee" aria-hidden="true">
-              <div className="marquee-track">
-                {[...strip, ...strip].map((src, i) => (
-                  <img key={i} src={src} alt="" loading="lazy" />
-                ))}
-              </div>
+          <div className="marquee" aria-hidden="true">
+            <div className="marquee-track">
+              {[...strip, ...strip].map((src, i) => (
+                <img key={i} src={src} alt="" width="900" height="900" loading="lazy" decoding="async" />
+              ))}
             </div>
           </div>
 
           <div className="about-row about-focus">
-            <h2 className="big">{person.focusLine}</h2>
+            <p className="big">{person.focusLine}</p>
             <img
               src={night}
               alt="Eleandre Sales at night in round sunglasses and a black T-shirt"
               width="1200"
               height="1200"
               loading="lazy"
+              decoding="async"
             />
           </div>
 
-          <div className="about-row about-best">
-            <div>
-              <p className="tag">[ What I do best ]</p>
-              <p className="small">{[...focus, ...tools.flatMap((t) => t.items).slice(0, 14)].join(', ')}.</p>
-              <p className="small about-now">{interview[0].a}</p>
-            </div>
-            <p className="body body-alt">{person.tagline}</p>
-            <a className="btn" href={person.links[0].href}>
-              View GitHub
-            </a>
-          </div>
-        </section>
-
-        {/* Build together --------------------------------------------------- */}
-        <section className="together" aria-labelledby="together-title">
-          {scattered.map((src, i) => (
-            <img key={i} className={`float float-${i + 1}`} src={src} alt="" loading="lazy" />
-          ))}
-          <h2 id="together-title">Let’s build something together.</h2>
-          <a className="btn btn-avatar" href="#archive">
-            <img src={avatar} alt="" width="28" height="28" />
-            See every system
-          </a>
-        </section>
-
-        {/* Archive: every system --------------------------------------------- */}
-        <section className="archive" id="archive" aria-labelledby="archive-title">
-          <header className="archive-head">
-            <p className="tag">[ Archive ]</p>
-            <h2 id="archive-title" className="big">
-              Every system, in detail
-            </h2>
-          </header>
-          {families.map((fam) => (
-            <section key={fam.name} className="family" aria-label={fam.name}>
-              <header className="family-head">
-                <h3>{fam.name}</h3>
-                <p>{fam.blurb}</p>
-              </header>
-              {fam.systems.map((s) => (
-                <SystemRow key={s.id} system={s} />
+          <div className="about-row split">
+            <h3 className="sub">What I work on</h3>
+            <ul className="areas">
+              {areas.map((a) => (
+                <li key={a.title}>
+                  <h4>{a.title}</h4>
+                  <p>{a.body}</p>
+                </li>
               ))}
-            </section>
-          ))}
+            </ul>
+          </div>
 
-          <section className="tools" aria-labelledby="tools-title">
-            <p className="tag" id="tools-title">
-              [ Tools I use ]
-            </p>
-            <dl>
+          <div className="about-row split">
+            <h3 className="sub">Tools and technologies</h3>
+            <dl className="tools">
               {tools.map((t) => (
                 <div key={t.group}>
                   <dt>{t.group}</dt>
@@ -377,68 +444,97 @@ export default function App() {
                 </div>
               ))}
             </dl>
-          </section>
+          </div>
+        </section>
+
+        {/* Every system */}
+        <section className="archive" id="archive" aria-labelledby="archive-title">
+          <h2 id="archive-title" className="big">
+            All {systemCount} systems
+          </h2>
+          <p className="archive-intro">Open any system for its modules, workflows and the technology behind it.</p>
+
+          <div className="archive-grid">
+            <nav className="index" aria-label="Systems index">
+              {families.map((fam) => (
+                <div key={fam.name}>
+                  <p>{fam.name}</p>
+                  <ul>
+                    {fam.systems.map((s) => (
+                      <li key={s.id}>
+                        <a href={`#${s.id}`} aria-current={system === s.id ? 'true' : undefined}>
+                          {s.name}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+
+            <div>
+              {families.map((fam) => (
+                <section key={fam.name} className="family" aria-labelledby={`fam-${fam.systems[0].id}`}>
+                  <h3 id={`fam-${fam.systems[0].id}`} className="family-name">
+                    {fam.name}
+                  </h3>
+                  {fam.systems.map((s) => (
+                    <SystemRow key={s.id} system={s} />
+                  ))}
+                </section>
+              ))}
+            </div>
+          </div>
         </section>
       </main>
 
-      {/* Footer ------------------------------------------------------------- */}
+      {/* Contact */}
       <footer className="footer" id="contact" aria-labelledby="contact-title">
-        <div className="footer-top">
-          <p className="big footer-pitch">Have a process that should be a system? Tell me about it.</p>
-          <div className="footer-contact">
-            <h2 id="contact-title">Ready to start?</h2>
-            <div className="mail-row">
-              <a className="mail" href={`mailto:${person.email}`}>
-                {person.email}
-              </a>
-              <button type="button" className="copy" onClick={copyEmail} aria-live="polite">
-                {copied ? 'Copied!' : 'Copy to clipboard'}
-              </button>
-            </div>
+        <div className="together">
+          {scattered.map((src, i) => (
+            <img
+              key={i}
+              className={`float float-${i + 1}`}
+              src={src}
+              alt=""
+              width="900"
+              height="900"
+              loading="lazy"
+              decoding="async"
+            />
+          ))}
+          <h2 id="contact-title">Let’s build something together</h2>
+          <p className="together-pitch">Have a process that should be a system? Tell me about it.</p>
+          <a className="mail" href={`mailto:${person.email}`}>
+            {person.email}
+          </a>
+          <div className="actions">
+            <button type="button" className="btn btn-quiet" onClick={copyEmail}>
+              {copy === 'copied' ? 'Copied' : 'Copy email address'}
+            </button>
           </div>
-        </div>
-        <div className="footer-grid">
-          <div>
-            <p className="footer-label">Site</p>
-            <ul className="footer-links">
-              <li>
-                <a href="#top">Home</a>
-              </li>
-              <li>
-                <a href="#work">Work</a>
-              </li>
-              <li>
-                <a href="#shipped">Shipped</a>
-              </li>
-              <li>
-                <a href="#about">About</a>
-              </li>
-              <li>
-                <a href="#archive">Systems</a>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <p className="footer-label">Follow</p>
-            <ul className="footer-links">
-              {person.links.map((l) => (
-                <li key={l.label}>
-                  <a href={l.href}>{l.label}</a>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="footer-motto">
-            <span>{person.signOff[0]}</span>
-            <span>{person.signOff[1]}</span>
+          <p className="copy-status" role="status">
+            {copy === 'copied' && 'Email address copied to your clipboard.'}
+            {copy === 'failed' && 'Couldn’t copy automatically. Select the address above to copy it.'}
           </p>
         </div>
-        <p className="footer-bottom">
-          <span>
+
+        <div className="footer-bottom">
+          <ul className="footer-links">
+            {person.links.map((l) => (
+              <li key={l.label}>
+                <a href={l.href} {...external}>
+                  {l.label}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p>
             © {new Date().getFullYear()} {person.name}
-          </span>
+          </p>
           <a href="#top">Back to top</a>
-        </p>
+        </div>
       </footer>
     </>
   )
@@ -454,6 +550,7 @@ function SystemRow({ system: s }: { system: System }) {
         <span className="system-toggle" aria-hidden="true" />
       </summary>
       <div className="system-body">
+        {s.status && <p className="system-status">{s.status}</p>}
         {s.lead && <p className="system-lead">{s.lead}</p>}
         {s.steps && (
           <div className="steps">
@@ -481,7 +578,8 @@ function SystemRow({ system: s }: { system: System }) {
           ))}
         </div>
         <p className="system-tech">Built with {s.tech.join(', ')}.</p>
-        {s.next && <p className="system-next">Next: {s.next}</p>}
+        {s.exploring && <p className="system-note">Exploring, not built yet: {s.exploring}</p>}
+        {s.planned && <p className="system-note">Planned, not built yet: {s.planned}</p>}
       </div>
     </details>
   )
