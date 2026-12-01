@@ -26,6 +26,12 @@
         "value": "plus jakarta sans",
         "createdAt": "2026-11-16T14:57:57.266Z",
         "reason": "Claude: Plus Jakarta Sans is the site's established typeface, chosen earlier to match the user's inspiration site; the share card must match the site"
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+        "createdAt": "2026-12-01T09:30:00.278Z",
+        "reason": "Footer photos modelled on React Bits Bounce Cards, where the bounce is the component's literal behaviour; the user asked to go all out on motion, easing not separately confirmed"
       }
     ]
   }
